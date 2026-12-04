@@ -496,6 +496,25 @@ class IpcTest {
   }
 
   @Test
+  fun terminateReturnsTheExitCodeOfAWorkerWhoseExitFrameIsLost() = test {
+    val (left, right) = pair()
+    val ipc = Ipc(left.data, left::write, kill = { left.close() })
+    val worker = Worker(right)
+
+    worker.send("ready")
+    ipc.ready()
+
+    val terminated = async { ipc.terminate() }
+
+    worker.receive("terminate")
+
+    ipc.exited(0)
+    worker.close()
+
+    assertEquals(0, terminated.await())
+  }
+
+  @Test
   fun holdsTheEndOfAWorkerThatCrashesAfterReady() = test {
     val (left, right) = pair()
     val ended = CompletableDeferred<Unit>()

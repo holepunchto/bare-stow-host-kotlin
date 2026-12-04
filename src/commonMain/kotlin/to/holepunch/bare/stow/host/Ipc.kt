@@ -210,12 +210,22 @@ public class Ipc(
    * worklet.
    *
    * If the worker exited without saying why and was not asked to, the handle fails with a
-   * `WORKER_EXITED` or `WORKER_KILLED` [WorkerError] carrying [code] and [signal].
+   * `WORKER_EXITED` or `WORKER_KILLED` [WorkerError] carrying [code] and [signal]. If it was asked
+   * to terminate and exited without a signal before its exit frame was read, [code] becomes its
+   * exit code, provided the exit is reported before the transport ends.
    */
   public fun exited(code: Int?, signal: Int? = null) {
     val cause =
       synchronized(lock) {
-        if (exitReported || terminateSent || failure != null) return
+        if (exitReported || failure != null) return
+
+        // The exit frame of a worker that was asked to terminate can be lost if the transport is
+        // closed before it is read, so its exit stands in for it.
+        if (terminateSent) {
+          if (signal == null) reportedExitCode = code
+
+          return
+        }
 
         failing?.cancel()
 
