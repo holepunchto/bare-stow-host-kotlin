@@ -36,6 +36,8 @@ val code = ipc.terminate()
 
 Any transport with a `Flow` of `ByteArray` to read and a suspending function to write can be used, such as the IPC of a worklet from [bare-kit-kotlin](https://github.com/holepunchto/bare-kit-kotlin).
 
+The user data written by the worker is read from `data`. Each time the worker starts its bundle again in place and is ready, such as after a change during development, `reloads` emits, so that the app can set up again what it kept in the bundle. It doesn't emit for the first start. Both complete once the transport ends.
+
 Whoever creates the `Ipc` must report the exit of the worker with `exited()`, as above. A transport that ends or fails without the worker saying why is held until then, so that `ready()`, `data` and `wait()` fail with the exit code or signal rather than ending as if the worker had stopped cleanly. A worker whose transport fails and that does not exit within the grace period is killed.
 
 ## Protocol
