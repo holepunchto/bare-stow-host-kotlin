@@ -172,6 +172,54 @@ class IpcTest {
   }
 
   @Test
+  fun emitsEachReload() = test {
+    val (left, right) = pair()
+    val ipc = Ipc(left.data, left::write, kill = { left.close() })
+    val worker = Worker(right)
+
+    val reloads = ipc.reloads.produceIn(this)
+
+    worker.send("ready")
+    ipc.ready()
+
+    worker.send("reload")
+    worker.send("reload")
+
+    reloads.receive()
+    reloads.receive()
+
+    worker.send("exit", mapOf("code" to 0))
+    worker.close()
+
+    val end = reloads.receiveCatching()
+
+    assertTrue(end.isClosed)
+    assertNull(end.exceptionOrNull())
+  }
+
+  @Test
+  fun completesReloadsWithoutErrorWhenTheWorkerFails() = test {
+    val (left, right) = pair()
+    val ipc = Ipc(left.data, left::write, kill = { left.close() })
+    val worker = Worker(right)
+
+    val reloads = ipc.reloads.produceIn(this)
+
+    worker.send("ready")
+    ipc.ready()
+
+    worker.sendError("boom")
+    worker.receive("terminate")
+    worker.send("exit", mapOf("code" to 1))
+    worker.close()
+
+    val end = reloads.receiveCatching()
+
+    assertTrue(end.isClosed)
+    assertNull(end.exceptionOrNull())
+  }
+
+  @Test
   fun terminateReturnsTheExitCode() = test {
     val (left, right) = pair()
     val ipc = Ipc(left.data, left::write, kill = { left.close() })

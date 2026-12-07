@@ -91,6 +91,7 @@ public class Ipc(
 ) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   private val received = Channel<ByteArray>(Channel.UNLIMITED)
+  private val reloaded = Channel<Unit>(Channel.UNLIMITED)
   private val writes = Channel<Pair<ByteArray, CompletableDeferred<Unit>?>>(Channel.UNLIMITED)
   private val readied = CompletableDeferred<Unit>()
   private val failed = CompletableDeferred<Unit>()
@@ -113,6 +114,13 @@ public class Ipc(
    * the worker has reported a fault or exited without saying why, and can be collected only once.
    */
   public val data: Flow<ByteArray> = received.consumeAsFlow()
+
+  /**
+   * An element for each time the worker has started its bundle again in place and is ready, such as
+   * after a change during development, but not for the first start. It completes once the transport
+   * ends, and can be collected only once.
+   */
+  public val reloads: Flow<Unit> = reloaded.consumeAsFlow()
 
   init {
     scope.launch {
@@ -295,6 +303,7 @@ public class Ipc(
 
     when (message.string("type")) {
       "ready" -> settleReady(null)
+      "reload" -> reloaded.trySend(Unit)
       "exit" -> {
         val code = (message["code"] as? JsonPrimitive)?.intOrNull
 
@@ -331,6 +340,7 @@ public class Ipc(
     settleReady(WorkerError("Worker closed before ready", code = "WORKER_CLOSED"))
 
     received.close()
+    reloaded.close()
     writes.close()
   }
 
